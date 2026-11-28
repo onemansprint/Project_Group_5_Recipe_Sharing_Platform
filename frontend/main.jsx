@@ -80,13 +80,82 @@ function RecipeGrid({ recipes, empty }) {
 
 function Feed({ browse }) {
   const { data, error } = useRecipeData('/recipes');
+  const [query, setQuery] = useState('');
+  const [showFilters, setShowFilters] = useState(false);
+  const [mealCategory, setMealCategory] = useState('');
+  const [cuisine, setCuisine] = useState('');
+  const [difficulty, setDifficulty] = useState('');
+  const [dietaryTag, setDietaryTag] = useState('');
+  const recipes = Array.isArray(data) ? data : [];
+  const uniqueValues = key => [...new Set(recipes.map(recipe => recipe[key]).filter(Boolean))]
+    .sort((a, b) => String(a).localeCompare(String(b)));
+  const filteredRecipes = recipes.filter(recipe => {
+    const searchable = [recipe.title, recipe.description, recipe.instructions,
+      recipe.cuisine, recipe.meal_category, recipe.difficulty,
+      ...(recipe.ingredients || []), ...(recipe.dietary_tags || [])]
+      .filter(Boolean).join(' ').toLowerCase();
+    return searchable.includes(query.trim().toLowerCase())
+      && (!mealCategory || recipe.meal_category === mealCategory)
+      && (!cuisine || recipe.cuisine === cuisine)
+      && (!difficulty || recipe.difficulty === difficulty)
+      && (!dietaryTag || (recipe.dietary_tags || []).includes(dietaryTag));
+  });
+  const hasFilters = mealCategory || cuisine || difficulty || dietaryTag;
+  function clearFilters() {
+    setMealCategory('');
+    setCuisine('');
+    setDifficulty('');
+    setDietaryTag('');
+  }
   return <>
     <div className="page-heading">
       <h1>{browse ? 'Recipes' : 'Recipe feed'}</h1>
       <a className="button" href="#/new-recipe">Create a recipe</a>
     </div>
-    {data ? <RecipeGrid recipes={data} empty="No recipes have been shared yet." />
-      : <Feedback error={error}>Loading recipes…</Feedback>}
+    {data ? <>
+      <section className="recipe-tools" aria-label="Search and filter recipes">
+        <label className="recipe-search-label" htmlFor="recipe-search">Search recipes</label>
+        <div className="recipe-search-row">
+          <input id="recipe-search" type="search" placeholder="Search by recipe, ingredient, cuisine…"
+            value={query} onChange={event => setQuery(event.target.value)} />
+          <button type="button" className="secondary filter-toggle" aria-expanded={showFilters}
+            aria-controls="recipe-filters" onClick={() => setShowFilters(value => !value)}>
+            {showFilters ? 'Hide filters' : 'Filter'}{hasFilters ? ' •' : ''}
+          </button>
+        </div>
+        {showFilters && <div id="recipe-filters" className="recipe-filters">
+          <label>Meal category
+            <select value={mealCategory} onChange={event => setMealCategory(event.target.value)}>
+              <option value="">All meal categories</option>
+              {uniqueValues('meal_category').map(value => <option key={value} value={value}>{value}</option>)}
+            </select>
+          </label>
+          <label>Cuisine
+            <select value={cuisine} onChange={event => setCuisine(event.target.value)}>
+              <option value="">All cuisines</option>
+              {uniqueValues('cuisine').map(value => <option key={value} value={value}>{value}</option>)}
+            </select>
+          </label>
+          <label>Difficulty
+            <select value={difficulty} onChange={event => setDifficulty(event.target.value)}>
+              <option value="">Any difficulty</option>
+              {uniqueValues('difficulty').map(value => <option key={value} value={value}>{value}</option>)}
+            </select>
+          </label>
+          <label>Dietary preference
+            <select value={dietaryTag} onChange={event => setDietaryTag(event.target.value)}>
+              <option value="">All dietary tags</option>
+              {[...new Set(recipes.flatMap(recipe => recipe.dietary_tags || []))].sort()
+                .map(value => <option key={value} value={value}>{value}</option>)}
+            </select>
+          </label>
+          <button type="button" className="secondary clear-filters" onClick={clearFilters}>Clear filters</button>
+        </div>}
+        <p className="search-count" aria-live="polite">Showing {filteredRecipes.length} of {recipes.length} recipes</p>
+      </section>
+      <RecipeGrid recipes={filteredRecipes}
+        empty={query || hasFilters ? 'No recipes match your search or filters.' : 'No recipes have been shared yet.'} />
+    </> : <Feedback error={error}>Loading recipes…</Feedback>}
   </>;
 }
 
@@ -370,3 +439,4 @@ function App() {
 }
 
 createRoot(document.getElementById('root')).render(<App />);
+
