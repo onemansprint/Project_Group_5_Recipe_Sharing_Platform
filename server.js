@@ -1,4 +1,4 @@
-require('dotenv').config();
+equire('dotenv').config();
 
 const bcrypt = require('bcryptjs');
 const dbModule = require('./db');
@@ -243,7 +243,7 @@ app.post('/api/recipes', requireAuth, async (req, res) => {
 
 // retrieve recipes with searching and filtering
 app.get('/api/recipes', async (req, res) => {
-    const { search, ingredient, cuisine, diet, maxTime, difficulty } = req.query;
+    const { search, ingredient, cuisine, diet, maxTime, difficulty, minRating } = req.query;
 
     const conditions = [];
     const params = [];
@@ -311,9 +311,21 @@ app.get('/api/recipes', async (req, res) => {
         conditions.push(`r.difficulty ILIKE $${params.length}`);
     }
 
+    // minimum average rating filter
+    if (minRating !== undefined) {
+        const value = Number(minRating);
+        if (!Number.isFinite(value) || value < 1 || value > 5) {
+            return res.status(400).json({ error: 'minRating must be between 1 and 5' });
+        }
+        params.push(value);
+        conditions.push(`(SELECT AVG(rt.rating) FROM ratings rt WHERE rt.recipe_id = r.id) >= $${params.length}`);
+    }
+
     try {
         let sql = `
-            SELECT r.*, u.username AS author
+            SELECT r.*, u.username AS author,
+                   (SELECT ROUND(AVG(rt.rating), 2)::float FROM ratings rt WHERE rt.recipe_id = r.id) AS average_rating,
+                   (SELECT COUNT(*)::int FROM ratings rt WHERE rt.recipe_id = r.id) AS rating_count
             FROM recipes r
             JOIN users u ON r.user_id = u.id
         `;
@@ -672,7 +684,7 @@ app.get('/api/recipes/:id/ratings', async (req, res) => {
 
 app.post('/api/recipes/:id/comments', requireAuth, async (req, res) => {
     const { id } = req.params;
-    const { content } = req.body;
+    const { content, parent_comment_id } = req.body;
 
     if (!/^[1-9]\d*$/.test(id)) {
         return res.status(400).json({
@@ -691,11 +703,15 @@ app.post('/api/recipes/:id/comments', requireAuth, async (req, res) => {
     }
 
     try {
+        if (parent_comment_id != null) {
+            const parent = await db.query('SELECT id FROM comments WHERE id = $1 AND recipe_id = $2 AND parent_comment_id IS NULL', [parent_comment_id, id]);
+            if (!parent.rows.length) return res.status(400).json({ error: 'Reply must reference an existing top-level comment on this recipe' });
+        }
         const result = await db.query(
-            `INSERT INTO comments (user_id, recipe_id, content)
-             VALUES ($1, $2, $3)
+            `INSERT INTO comments (user_id, recipe_id, content, parent_comment_id)
+             VALUES ($1, $2, $3, $4)
              RETURNING *`,
-            [req.userId, id, content.trim()]
+            [req.userId, id, content.trim(), parent_comment_id || null]
         );
 
         res.status(201).json({
@@ -732,7 +748,7 @@ app.get('/api/recipes/:id/comments', async (req, res) => {
              FROM comments c
              JOIN users u ON c.user_id = u.id
              WHERE c.recipe_id = $1
-             ORDER BY c.created_at DESC`,
+             ORDER BY COALESCE(c.parent_comment_id, c.id) DESC, c.created_at ASC`,
             [id]
         );
 
@@ -829,6 +845,44 @@ app.get('/api/profile/saved', requireAuth, async (req, res) => {
             error: 'Internal server error'
         });
     }
+});
+
+
+// User-owned recipe collections
+app.get('/api/collections', requireAuth, async (req, res) => {
+    try {
+        const result = await db.query(`SELECT c.*, COUNT(cr.recipe_id)::int AS recipe_count
+            FROM collections c LEFT JOIN collection_recipes cr ON cr.collection_id = c.id
+            WHERE c.user_id = $1 GROUP BY c.id ORDER BY c.name`, [req.userId]);
+        res.json(result.rows);
+    } catch (error) { console.error('Collection retrieval error:', error); res.status(500).json({ error: 'Internal server error' }); }
+});
+
+app.post('/api/collections', requireAuth, async (req, res) => {
+    const name = typeof req.body.name === 'string' ? req.body.name.trim() : '';
+    if (!name || name.length > 80) return res.status(400).json({ error: 'Collection name must contain 1 to 80 characters' });
+    try {
+        const result = await db.query('INSERT INTO collections (user_id, name) VALUES ($1, $2) ON CONFLICT (user_id, name) DO UPDATE SET name = EXCLUDED.name RETURNING *', [req.userId, name]);
+        res.status(201).json({ collection: result.rows[0] });
+    } catch (error) { console.error('Collection creation error:', error); res.status(500).json({ error: 'Internal server error' }); }
+});
+
+app.post('/api/collections/:collectionId/recipes/:recipeId', requireAuth, async (req, res) => {
+    try {
+        const collection = await db.query('SELECT id FROM collections WHERE id = $1 AND user_id = $2', [req.params.collectionId, req.userId]);
+        if (!collection.rows.length) return res.status(404).json({ error: 'Collection not found' });
+        await db.query('INSERT INTO collection_recipes (collection_id, recipe_id) VALUES ($1, $2) ON CONFLICT DO NOTHING', [req.params.collectionId, req.params.recipeId]);
+        res.json({ message: 'Recipe added to collection' });
+    } catch (error) { if (error.code === '23503') return res.status(404).json({ error: 'Recipe not found' }); console.error('Collection save error:', error); res.status(500).json({ error: 'Internal server error' }); }
+});
+
+app.get('/api/collections/:id/recipes', requireAuth, async (req, res) => {
+    try {
+        const result = await db.query(`SELECT r.*, u.username AS author FROM collections c
+            JOIN collection_recipes cr ON cr.collection_id = c.id JOIN recipes r ON r.id = cr.recipe_id
+            JOIN users u ON u.id = r.user_id WHERE c.id = $1 AND c.user_id = $2 ORDER BY cr.created_at DESC`, [req.params.id, req.userId]);
+        res.json(result.rows);
+    } catch (error) { console.error('Collection recipes error:', error); res.status(500).json({ error: 'Internal server error' }); }
 });
 
 // start server
