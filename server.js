@@ -370,6 +370,467 @@ app.get('/api/recipes/:id', async (req, res) => {
     }
 });
 
+// update an existing recipe
+app.put('/api/recipes/:id', requireAuth, async (req, res) => {
+    const { id } = req.params;
+
+    const {
+        title,
+        description = null,
+        ingredients,
+        instructions,
+        cuisine = null,
+        dietary_tags = [],
+        meal_category = null,
+        cooking_time_minutes = null,
+        difficulty = null,
+        image_url = null
+    } = req.body;
+
+    // validate recipe ID
+    if (!/^[1-9]\d*$/.test(id)) {
+        return res.status(400).json({
+            error: 'Invalid recipe ID'
+        });
+    }
+
+    // validate recipe information
+    if (
+        typeof title !== 'string' ||
+        !title.trim() ||
+        title.length > 200 ||
+        !Array.isArray(ingredients) ||
+        ingredients.length === 0 ||
+        !ingredients.every(item =>
+            typeof item === 'string' && item.trim()
+        ) ||
+        !Array.isArray(dietary_tags) ||
+        !dietary_tags.every(tag => typeof tag === 'string') ||
+        typeof instructions !== 'string' ||
+        !instructions.trim()
+    ) {
+        return res.status(400).json({
+            error: 'Invalid or missing recipe information'
+        });
+    }
+
+    try {
+        const result = await db.query(
+            `UPDATE recipes
+             SET title = $1,
+                 description = $2,
+                 ingredients = $3,
+                 instructions = $4,
+                 cuisine = $5,
+                 dietary_tags = $6,
+                 meal_category = $7,
+                 cooking_time_minutes = $8,
+                 difficulty = $9,
+                 image_url = $10
+             WHERE id = $11 AND user_id = $12
+             RETURNING *`,
+            [
+                title.trim(),
+                description,
+                ingredients,
+                instructions.trim(),
+                cuisine,
+                dietary_tags,
+                meal_category,
+                cooking_time_minutes,
+                difficulty,
+                image_url,
+                id,
+                req.userId
+            ]
+        );
+
+        if (result.rows.length === 0) {
+            return res.status(404).json({
+                error: 'Recipe not found or access denied'
+            });
+        }
+
+        res.json({
+            message: 'Recipe updated successfully',
+            recipe: result.rows[0]
+        });
+
+    } catch (error) {
+        console.error('Recipe update error:', error);
+
+        res.status(500).json({
+            error: 'Internal server error'
+        });
+    }
+});
+
+// delete an existing recipe
+app.delete('/api/recipes/:id', requireAuth, async (req, res) => {
+    const { id } = req.params;
+
+    // validate recipe ID
+    if (!/^[1-9]\d*$/.test(id)) {
+        return res.status(400).json({
+            error: 'Invalid recipe ID'
+        });
+    }
+
+    try {
+        const result = await db.query(
+            `DELETE FROM recipes
+             WHERE id = $1 AND user_id = $2
+             RETURNING id`,
+            [id, req.userId]
+        );
+
+        if (result.rows.length === 0) {
+            return res.status(404).json({
+                error: 'Recipe not found or access denied'
+            });
+        }
+
+        res.json({
+            message: 'Recipe deleted successfully'
+        });
+
+    } catch (error) {
+        console.error('Recipe deletion error:', error);
+
+        res.status(500).json({
+            error: 'Internal server error'
+        });
+    }
+});
+
+// retrieve authenticated user's profile
+app.get('/api/profile', requireAuth, async (req, res) => {
+    try {
+        const result = await db.query(
+            `SELECT id, username, email, bio, created_at
+            FROM users
+            WHERE id = $1`,
+            [req.userId]
+        );
+
+        if (result.rows.length === 0) {
+            return res.status(404).json({
+                error: 'User not found'
+            });
+        }
+
+        res.json(result.rows[0]);
+
+    } catch (error) {
+        console.error('Profile retrieval error:', error);
+
+        res.status(500).json({
+            error: 'Internal server error'
+        });
+    }
+});
+
+// update authenticated user's profile
+app.put('/api/profile', requireAuth, async (req, res) => {
+    const { username, email, bio = null } = req.body;
+
+    // validate profile information
+    if (
+        typeof username !== 'string' ||
+        !username.trim() ||
+        username.trim().length > 50 ||
+        typeof email !== 'string' ||
+        !email.trim() ||
+        email.trim().length > 255
+    ) {
+        return res.status(400).json({
+            error: 'Valid username and email required'
+        });
+    }
+
+    if (bio !== null && (
+        typeof bio !== 'string' ||
+        bio.length > 1000
+    )) {
+        return res.status(400).json({
+            error: 'Biography must not exceed 1000 characters'
+        });
+    }
+
+    try {
+        const result = await db.query(
+            `UPDATE users
+            SET username = $1, email = $2, bio = $3
+            WHERE id = $4
+            RETURNING id, username, email, bio, created_at`,
+            [
+                username.trim(),
+                email.trim().toLowerCase(),
+                bio === null ? null : bio.trim(),
+                req.userId
+            ]
+        );
+
+        if (result.rows.length === 0) {
+            return res.status(404).json({
+                error: 'User not found'
+            });
+        }
+
+        res.json({
+            message: 'Profile updated successfully',
+            user: result.rows[0]
+        });
+
+    } catch (error) {
+        if (error.code === '23505') {
+            return res.status(409).json({
+                error: 'Username or email already exists'
+            });
+        }
+
+        console.error('Profile update error:', error);
+
+        res.status(500).json({
+            error: 'Internal server error'
+        });
+    }
+});
+
+app.post('/api/recipes/:id/ratings', requireAuth, async (req, res) => {
+    const { id } = req.params;
+    const { rating } = req.body;
+
+    if (!/^[1-9]\d*$/.test(id)) {
+        return res.status(400).json({
+            error: 'Invalid recipe ID'
+        });
+    }
+
+    if (!Number.isInteger(rating) || rating < 1 || rating > 5) {
+        return res.status(400).json({
+            error: 'Rating must be an integer between 1 and 5'
+        });
+    }
+
+    try {
+        const result = await db.query(
+            `INSERT INTO ratings (user_id, recipe_id, rating)
+             VALUES ($1, $2, $3)
+             ON CONFLICT (user_id, recipe_id)
+             DO UPDATE SET rating = EXCLUDED.rating
+             RETURNING *`,
+            [req.userId, id, rating]
+        );
+
+        res.json({
+            message: 'Rating saved successfully',
+            rating: result.rows[0]
+        });
+
+    } catch (error) {
+        if (error.code === '23503') {
+            return res.status(404).json({
+                error: 'Recipe or user not found'
+            });
+        }
+
+        console.error('Rating error:', error);
+        res.status(500).json({
+            error: 'Internal server error'
+        });
+    }
+});
+
+app.get('/api/recipes/:id/ratings', async (req, res) => {
+    const { id } = req.params;
+
+    if (!/^[1-9]\d*$/.test(id)) {
+        return res.status(400).json({
+            error: 'Invalid recipe ID'
+        });
+    }
+
+    try {
+        const result = await db.query(
+            `SELECT ROUND(AVG(rating), 2)::float AS average_rating,
+                    COUNT(*)::int AS rating_count
+             FROM ratings
+             WHERE recipe_id = $1`,
+            [id]
+        );
+
+        res.json(result.rows[0]);
+
+    } catch (error) {
+        console.error('Rating retrieval error:', error);
+        res.status(500).json({
+            error: 'Internal server error'
+        });
+    }
+});
+
+app.post('/api/recipes/:id/comments', requireAuth, async (req, res) => {
+    const { id } = req.params;
+    const { content } = req.body;
+
+    if (!/^[1-9]\d*$/.test(id)) {
+        return res.status(400).json({
+            error: 'Invalid recipe ID'
+        });
+    }
+
+    if (
+        typeof content !== 'string' ||
+        !content.trim() ||
+        content.length > 2000
+    ) {
+        return res.status(400).json({
+            error: 'Comment must contain between 1 and 2000 characters'
+        });
+    }
+
+    try {
+        const result = await db.query(
+            `INSERT INTO comments (user_id, recipe_id, content)
+             VALUES ($1, $2, $3)
+             RETURNING *`,
+            [req.userId, id, content.trim()]
+        );
+
+        res.status(201).json({
+            message: 'Comment created successfully',
+            comment: result.rows[0]
+        });
+
+    } catch (error) {
+        if (error.code === '23503') {
+            return res.status(404).json({
+                error: 'Recipe or user not found'
+            });
+        }
+
+        console.error('Comment creation error:', error);
+        res.status(500).json({
+            error: 'Internal server error'
+        });
+    }
+});
+
+app.get('/api/recipes/:id/comments', async (req, res) => {
+    const { id } = req.params;
+
+    if (!/^[1-9]\d*$/.test(id)) {
+        return res.status(400).json({
+            error: 'Invalid recipe ID'
+        });
+    }
+
+    try {
+        const result = await db.query(
+            `SELECT c.*, u.username AS author
+             FROM comments c
+             JOIN users u ON c.user_id = u.id
+             WHERE c.recipe_id = $1
+             ORDER BY c.created_at DESC`,
+            [id]
+        );
+
+        res.json(result.rows);
+
+    } catch (error) {
+        console.error('Comment retrieval error:', error);
+        res.status(500).json({
+            error: 'Internal server error'
+        });
+    }
+});
+
+app.post('/api/recipes/:id/save', requireAuth, async (req, res) => {
+    const { id } = req.params;
+
+    if (!/^[1-9]\d*$/.test(id)) {
+        return res.status(400).json({
+            error: 'Invalid recipe ID'
+        });
+    }
+
+    try {
+        await db.query(
+            `INSERT INTO saved_recipes (user_id, recipe_id)
+             VALUES ($1, $2)
+             ON CONFLICT (user_id, recipe_id) DO NOTHING`,
+            [req.userId, id]
+        );
+
+        res.json({
+            message: 'Recipe saved successfully'
+        });
+
+    } catch (error) {
+        if (error.code === '23503') {
+            return res.status(404).json({
+                error: 'Recipe or user not found'
+            });
+        }
+
+        console.error('Recipe save error:', error);
+        res.status(500).json({
+            error: 'Internal server error'
+        });
+    }
+});
+
+app.delete('/api/recipes/:id/save', requireAuth, async (req, res) => {
+    const { id } = req.params;
+
+    if (!/^[1-9]\d*$/.test(id)) {
+        return res.status(400).json({
+            error: 'Invalid recipe ID'
+        });
+    }
+
+    try {
+        await db.query(
+            `DELETE FROM saved_recipes
+             WHERE user_id = $1 AND recipe_id = $2`,
+            [req.userId, id]
+        );
+
+        res.json({
+            message: 'Recipe removed from saved recipes'
+        });
+
+    } catch (error) {
+        console.error('Saved recipe removal error:', error);
+        res.status(500).json({
+            error: 'Internal server error'
+        });
+    }
+});
+
+app.get('/api/profile/saved', requireAuth, async (req, res) => {
+    try {
+        const result = await db.query(
+            `SELECT r.*, u.username AS author
+             FROM saved_recipes s
+             JOIN recipes r ON s.recipe_id = r.id
+             JOIN users u ON r.user_id = u.id
+             WHERE s.user_id = $1
+             ORDER BY s.created_at DESC`,
+            [req.userId]
+        );
+
+        res.json(result.rows);
+
+    } catch (error) {
+        console.error('Saved recipe retrieval error:', error);
+        res.status(500).json({
+            error: 'Internal server error'
+        });
+    }
+});
+
 // start server
 app.listen(PORT, () => {
     console.log(`Server running on http://localhost:${PORT}`);

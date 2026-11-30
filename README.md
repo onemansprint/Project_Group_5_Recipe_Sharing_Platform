@@ -148,4 +148,139 @@ const recipes = await response.json();
 Recipe retrieval and searching do not require authentication.
 Submitting recipes requires a valid JWT in the Authorization header.
 
+## Phase 2 - Backend API
+
+All authenticated endpoints require the following HTTP header:
+
+Authorization: Bearer YOUR_JWT_TOKEN
+
+## New API Endpoints
+
+| Method | Endpoint | Description | Authentication |
+|---|---|---|---|
+| PUT | /api/recipes/:id | Update a recipe | Owner only |
+| DELETE | /api/recipes/:id | Delete a recipe | Owner only |
+| GET | /api/profile | Retrieve user profile | Required |
+| PUT | /api/profile | Update user profile | Required |
+| POST | /api/recipes/:id/ratings | Create or update rating | Required |
+| GET | /api/recipes/:id/ratings | Retrieve average rating and count | No |
+| POST | /api/recipes/:id/comments | Submit a comment | Required |
+| GET | /api/recipes/:id/comments | Retrieve comments | No |
+| POST | /api/recipes/:id/save | Bookmark a recipe | Required |
+| DELETE | /api/recipes/:id/save | Remove bookmark | Required |
+| GET | /api/profile/saved | Retrieve bookmarked recipes | Required |
+
+### Recipe Editing
+
+PUT /api/recipes/:id
+
+Uses the same JSON request body as recipe creation.
+The complete recipe must be submitted, including optional
+fields that should be retained.
+
+Only the recipe owner can update or delete a recipe.
+
+### User Profile
+
+PUT /api/profile
+
+Request body:
+
+```json
+{
+    "username": "exampleuser",
+    "email": "user@example.com",
+    "bio": "I enjoy cooking."
+}
+```
+
+Biography is optional and limited to 1000 characters.
+Omitting the biography during an update clears it.
+
+### Recipe Ratings
+
+POST /api/recipes/:id/ratings
+
+Request body:
+
+```json
+{
+    "rating": 5
+}
+```
+
+Ratings must be integers between 1 and 5.
+Each user may rate a recipe once.
+Submitting another rating updates the previous rating.
+
+GET /api/recipes/:id/ratings
+
+Example response:
+
+```json
+{
+    "average_rating": 4.5,
+    "rating_count": 2
+}
+```
+
+### Recipe Comments
+
+POST /api/recipes/:id/comments
+
+Request body:
+
+```json
+{
+    "content": "Great recipe!"
+}
+```
+
+Comments are limited to 2000 characters.
+Retrieved comments include the author's username.
+
+### Saved Recipes
+
+Saving and removing bookmarks requires no JSON request body.
+Duplicate bookmarks are automatically prevented.
+
+GET /api/profile/saved returns an array of complete recipe objects.
+
+### Database Changes
+
+- Added biography column to users.
+- Added ratings table.
+- Added comments table.
+- Added saved_recipes table.
+- Added foreign key constraints with cascading deletion.
+
+Deleting a recipe automatically removes its associated ratings,
+comments, and bookmarks.
+
+### HTTP Status Codes
+
+- 200: Successful request
+- 201: Resource created
+- 400: Invalid input
+- 401: Missing or invalid authentication
+- 404: Resource not found or ownership denied
+- 409: Duplicate username or email
+- 500: Internal server error
+
+### Backend Testing
+
+All planned Phase 2 functional tests passed using curl
+against the local Express server connected to Railway PostgreSQL.
+
+Tested functionality included:
+
+- User registration and authentication
+- Profile retrieval and editing
+- Recipe creation, editing, and deletion
+- Unauthorized recipe modification prevention
+- Rating creation and updates
+- Comment creation and retrieval
+- Bookmark management
+- Cascading deletion of associated records
+
 End of README.md
