@@ -49,6 +49,8 @@ h1 { margin: 0 0 1.25rem; font: bold clamp(1.75rem, 4vw, 2.5rem)/1.2 system-ui, 
 h2 { font-size: 1.25rem; }
 .page-heading { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 1rem; margin-bottom: 1.5rem; }
 .page-heading h1 { margin: 0; }
+.filter-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 0 1rem; }
+.filters .actions { margin-top: .5rem; }
 
 .panel, .recipe-card {
   border: 1px solid var(--line);
@@ -67,6 +69,7 @@ h2 { font-size: 1.25rem; }
 .recipe-card a:hover h2 { text-decoration: underline; }
 .card-copy { padding: 1rem; }
 .card-copy h2 { margin: 0 0 .6rem; overflow-wrap: anywhere; }
+.rating-summary { margin: 0 0 .6rem; color: #544100; font-size: .9rem; }
 .recipe-photo { display: block; width: 100%; aspect-ratio: 4 / 3; object-fit: cover; }
 .photo-placeholder { display: grid; place-items: center; background: #f3f3f3; color: #555; }
 .detail .recipe-photo { border-radius: 4px; }
@@ -80,6 +83,11 @@ h2 { font-size: 1.25rem; }
 .profile h1, .profile p { margin: 0; overflow-wrap: anywhere; }
 .avatar { display: grid; flex: none; place-items: center; width: 4.5rem; height: 4.5rem; border-radius: 50%; background: #f3f3f3; font-size: 2rem; }
 .profile-actions { margin-bottom: 1rem; }
+.comment-list { display: grid; gap: .75rem; margin-top: 1.25rem; }
+.comment { border-top: 1px solid var(--line); padding-top: .75rem; }
+.comment p { margin: .25rem 0 0; white-space: pre-wrap; }
+.danger { background: #9b1c1c; border-color: #9b1c1c; }
+.danger:hover { background: #751515; }
 
 fieldset { border: 0; padding: 0; margin: 0; min-width: 0; }
 fieldset fieldset { margin: 1rem 0; }
@@ -120,34 +128,10 @@ button:disabled { background: #eee; border-color: #ccc; color: #555; cursor: def
   header { align-items: flex-start; flex-direction: column; }
   main { margin-block: 1.75rem; }
   .recipe-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .filter-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .detail, .form-columns { grid-template-columns: 1fr; gap: .75rem; }
 }
 
 @media (max-width: 480px) {
-  .recipe-grid { grid-template-columns: 1fr; }
+  .recipe-grid, .filter-grid { grid-template-columns: 1fr; }
 }
-
-/* Search, filters, ratings, comments and collections */
-.search-panel { margin-bottom: 1.5rem; }
-.filter-row { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)) auto; align-items: end; gap: .75rem; }
-.filter-row label, .collection-picker { min-width: 0; }
-.muted { color: #666; font-size: .92rem; }
-.search-panel .muted { margin-bottom: 0; }
-.rating-summary { font-weight: 650; }
-.inline-form { display: flex; flex-wrap: wrap; align-items: end; gap: .75rem; margin: 1rem 0; }
-.inline-form label { min-width: 13rem; flex: 1; }
-.inline-form select, .inline-form input { margin-bottom: 0; }
-.bookmark-actions { align-items: end; margin: 1rem 0; }
-.collection-picker { flex: 1; min-width: 13rem; }
-.collection-create { max-width: 42rem; }
-.comment-list { margin-top: 1.25rem; }
-.comment { border-top: 1px solid var(--line); padding: 1rem 0; }
-.comment p, .reply p { margin: .3rem 0 .7rem; white-space: pre-wrap; overflow-wrap: anywhere; }
-.reply { margin: .75rem 0 .75rem 1.25rem; padding-left: 1rem; border-left: 3px solid var(--line); }
-.small-button { padding: .25rem .6rem; font-size: .9rem; }
-@media (max-width: 760px) { .filter-row { grid-template-columns: 1fr 1fr; } }
-@media (max-width: 480px) { .filter-row { grid-template-columns: 1fr; } .inline-form { align-items: stretch; flex-direction: column; } }
-.collection-list { padding-block: 1rem; }
-.collection-list h2 { margin-top: 0; }
-.collection-row { display: flex; justify-content: space-between; gap: 1rem; padding: .65rem 0; border-top: 1px solid var(--line); }
-
