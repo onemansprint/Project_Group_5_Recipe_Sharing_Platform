@@ -6,9 +6,9 @@ const apiBase = (import.meta.env.VITE_API_BASE_URL || 'https://nau-web-ii-produc
 const sessionKey = 'nau-recipe-session';
 const dietaryOptions = ['Vegetarian', 'Vegan', 'Gluten Free', 'High Protein', 'Dairy Free'];
 
-async function api(path, { body, token, signal } = {}) {
+async function api(path, { body, token, signal, method } = {}) {
   const response = await fetch(apiBase + '/api' + path, {
-    method: body ? 'POST' : 'GET',
+    method: method || (body ? 'POST' : 'GET'),
     headers: {
       ...(body && { 'Content-Type': 'application/json' }),
       ...(token && { Authorization: 'Bearer ' + token }),
@@ -26,18 +26,18 @@ async function api(path, { body, token, signal } = {}) {
   return data;
 }
 
-function useRecipeData(path) {
+function useRecipeData(path, token) {
   const [result, setResult] = useState(null);
   useEffect(() => {
     const controller = new AbortController();
-    api(path, { signal: controller.signal }).then(
+    api(path, { signal: controller.signal, token }).then(
       data => setResult({ data }),
       error => {
         if (!controller.signal.aborted) setResult({ error: error.message });
       },
     );
     return () => controller.abort();
-  }, [path]);
+  }, [path, token]);
   return result || {};
 }
 
@@ -71,6 +71,7 @@ function RecipeGrid({ recipes, empty }) {
         <RecipePhoto recipe={recipe} />
         <div className="card-copy">
           <h2>{recipe.title}</h2>
+          {recipe.average_rating != null && <p className="rating-summary">★ {Number(recipe.average_rating).toFixed(1)} ({recipe.rating_count})</p>}
           <RecipeMeta recipe={recipe} />
         </div>
       </a>
@@ -79,32 +80,57 @@ function RecipeGrid({ recipes, empty }) {
 }
 
 function Feed({ browse }) {
-  const { data, error } = useRecipeData('/recipes');
+  const [filters, setFilters] = useState({ search: '', ingredient: '', cuisine: '', diet: '', maxTime: '', difficulty: '' });
+  const [applied, setApplied] = useState(filters);
+  const query = new URLSearchParams(Object.entries(applied).filter(([, value]) => value)).toString();
+  const { data, error } = useRecipeData('/recipes' + (query ? '?' + query : ''));
   return <>
     <div className="page-heading">
       <h1>{browse ? 'Recipes' : 'Recipe feed'}</h1>
       <a className="button" href="#/new-recipe">Create a recipe</a>
     </div>
+    {browse && <form className="panel filters" onSubmit={event => { event.preventDefault(); setApplied(filters); }}>
+      <div className="filter-grid">
+        <label>Search recipes <input value={filters.search} onChange={e => setFilters({ ...filters, search: e.target.value })} placeholder="Title, description, or instructions" /></label>
+        <label>Ingredient <input value={filters.ingredient} onChange={e => setFilters({ ...filters, ingredient: e.target.value })} placeholder="e.g. tomato" /></label>
+        <label>Cuisine <input value={filters.cuisine} onChange={e => setFilters({ ...filters, cuisine: e.target.value })} /></label>
+        <label>Diet <select value={filters.diet} onChange={e => setFilters({ ...filters, diet: e.target.value })}><option value="">Any diet</option>{dietaryOptions.map(value => <option key={value}>{value}</option>)}</select></label>
+        <label>Maximum minutes <input type="number" min="1" value={filters.maxTime} onChange={e => setFilters({ ...filters, maxTime: e.target.value })} /></label>
+        <label>Difficulty <select value={filters.difficulty} onChange={e => setFilters({ ...filters, difficulty: e.target.value })}><option value="">Any difficulty</option><option>Easy</option><option>Medium</option><option>Hard</option></select></label>
+      </div>
+      <div className="actions"><button>Apply filters</button><button type="button" className="secondary" onClick={() => { const reset = { search: '', ingredient: '', cuisine: '', diet: '', maxTime: '', difficulty: '' }; setFilters(reset); setApplied(reset); }}>Clear</button></div>
+    </form>}
     {data ? <RecipeGrid recipes={data} empty="No recipes have been shared yet." />
       : <Feedback error={error}>Loading recipes…</Feedback>}
   </>;
 }
 
-function Interactions() {
+function Interactions({ id, session, recipe }) {
+  const [rating, setRating] = useState(recipe.viewer_rating || 0);
+  const [comment, setComment] = useState('');
+  const [comments, setComments] = useState([]);
+  const [saved, setSaved] = useState(Boolean(recipe.saved));
+  const [message, setMessage] = useState('');
+  useEffect(() => { api('/recipes/' + id + '/comments').then(setComments).catch(() => setComments([])); }, [id]);
+  async function requireSession(action) {
+    if (!session) { location.hash = '/login?next=/recipes/' + id; return; }
+    try { await action(); } catch (failure) { setMessage(failure.message); }
+  }
   return <section className="panel interactions">
     <h2>Ratings and comments</h2>
-    <p>Ratings, comments, and saved recipes will be available when the service supports them.</p>
-    <fieldset disabled>
+    <fieldset>
       <legend>Rate this recipe</legend>
       <div className="choices">{[1, 2, 3, 4, 5].map(value => (
-        <label key={value}><input type="radio" name="rating" value={value} /> {value} ★</label>
+        <label key={value}><input type="radio" name="rating" value={value} checked={rating === value} onChange={() => requireSession(async () => { await api('/recipes/' + id + '/ratings', { token: session.token, body: { rating: value } }); setRating(value); setMessage('Rating saved.'); })} /> {value} ★</label>
       ))}</div>
-      <label>Comment<textarea rows="3" /></label>
+      <label>Comment<textarea rows="3" value={comment} onChange={e => setComment(e.target.value)} /></label>
       <div className="actions">
-        <button type="button">Post comment</button>
-        <button type="button" className="secondary">Save recipe</button>
+        <button type="button" onClick={() => requireSession(async () => { if (!comment.trim()) throw new Error('Write a comment before posting.'); const created = await api('/recipes/' + id + '/comments', { token: session.token, body: { body: comment.trim() } }); setComments([...comments, created.comment]); setComment(''); setMessage('Comment posted.'); })}>Post comment</button>
+        <button type="button" className="secondary" onClick={() => requireSession(async () => { const result = await api('/recipes/' + id + '/save', { token: session.token, method: saved ? 'DELETE' : 'POST' }); setSaved(result.saved); setMessage(result.saved ? 'Recipe saved.' : 'Recipe removed from saved recipes.'); })}>{saved ? 'Remove saved recipe' : 'Save recipe'}</button>
       </div>
     </fieldset>
+    {message && <Feedback>{message}</Feedback>}
+    <div className="comment-list">{comments.map(item => <article className="comment" key={item.id}><strong>{item.username}</strong><p>{item.body}</p></article>)}</div>
   </section>;
 }
 
@@ -124,15 +150,15 @@ function RecipeDetail({ id, session, editing }) {
       </div>
       <div>
         <h1>{recipe.title}</h1>
-        {recipe.username && <p>By {recipe.username}</p>}
+        {(recipe.username || recipe.author) && <p>By {recipe.username || recipe.author}</p>}
         <RecipeMeta recipe={recipe} />
         {recipe.description && <p>{recipe.description}</p>}
         <h2>Instructions</h2>
         <ol>{lines(recipe.instructions).map((step, index) => <li key={index}>{step.replace(/^\d+[.)]\s+/, '')}</li>)}</ol>
-        {owner && <a className="button secondary" href={'#/recipes/' + id + '/edit'}>Edit recipe</a>}
+        {owner && <div className="actions"><a className="button secondary" href={'#/recipes/' + id + '/edit'}>Edit recipe</a><button className="danger" onClick={async () => { if (!confirm('Delete this recipe? This cannot be undone.')) return; try { await api('/recipes/' + id, { token: session.token, method: 'DELETE' }); location.hash = '/profile'; } catch (failure) { alert(failure.message); } }}>Delete recipe</button></div>}
       </div>
     </article>
-    <Interactions />
+    <Interactions id={id} session={session} recipe={recipe} />
   </>;
 }
 
@@ -163,7 +189,7 @@ function RecipeForm({ recipe, session }) {
   </section>;
   async function submit(event) {
     event.preventDefault();
-    if (recipe || busy) return;
+    if (busy) return;
     const form = new FormData(event.currentTarget);
     const ingredients = lines(form.get('ingredients'));
     const title = form.get('title').trim();
@@ -175,19 +201,21 @@ function RecipeForm({ recipe, session }) {
     setError('');
     setBusy(true);
     try {
-      const { recipe: created } = await api('/recipes', {
+      const payload = {
+        title, instructions, ingredients,
+        dietary_tags: form.getAll('dietary_tags'),
+        meal_category: form.get('meal_category').trim() || null,
+        cuisine: form.get('cuisine').trim() || null,
+        cooking_time_minutes: form.get('cooking_time_minutes') ? Number(form.get('cooking_time_minutes')) : null,
+        difficulty: form.get('difficulty') || null,
+        image_url: await readPhoto(form.get('photo')),
+      };
+      const result = await api(recipe ? '/recipes/' + recipe.id : '/recipes', {
         token: session.token,
-        body: {
-          title, instructions, ingredients,
-          dietary_tags: form.getAll('dietary_tags'),
-          meal_category: form.get('meal_category').trim() || null,
-          cuisine: form.get('cuisine').trim() || null,
-          cooking_time_minutes: form.get('cooking_time_minutes') ? Number(form.get('cooking_time_minutes')) : null,
-          difficulty: form.get('difficulty') || null,
-          image_url: await readPhoto(form.get('photo')),
-        },
+        body: payload,
+        method: recipe ? 'PUT' : 'POST',
       });
-      location.hash = '/recipes/' + created.id;
+      location.hash = '/recipes/' + (result.recipe?.id || recipe.id);
     } catch (failure) {
       setError(failure.message);
     } finally {
@@ -197,7 +225,6 @@ function RecipeForm({ recipe, session }) {
   const tags = [...new Set([...dietaryOptions, ...(recipe?.dietary_tags || [])])];
   return <section className="panel">
     <h1>{recipe ? 'Edit recipe' : 'Create a new recipe'}</h1>
-    {recipe && <p>Saving edits will be available when the recipe service supports updates.</p>}
     <form onSubmit={submit}>
       <fieldset disabled={busy}>
         <label>Recipe title <input name="title" required maxLength="200" defaultValue={recipe?.title} /></label>
@@ -229,8 +256,8 @@ function RecipeForm({ recipe, session }) {
           </div>
         </div>
         <div className="actions">
-          <button type={recipe ? 'button' : 'submit'} disabled={Boolean(recipe)}>
-            {recipe ? 'Save changes' : busy ? 'Creating…' : 'Create recipe'}
+          <button type="submit">
+            {busy ? 'Saving…' : recipe ? 'Save changes' : 'Create recipe'}
           </button>
           <a href={recipe ? '#/recipes/' + recipe.id : '#/'}>Cancel</a>
         </div>
@@ -290,8 +317,11 @@ function AccountForm({ register, next, onLogin }) {
 
 function Profile({ session }) {
   const [saved, setSaved] = useState(false);
+  // The shared API returns all recipes from this endpoint. Filtering here keeps
+  // the profile compatible with the deployed Phase 2 backend.
   const { data, error } = useRecipeData('/recipes');
-  const owned = data?.filter(recipe => String(recipe.user_id) === String(session.user.id));
+  const savedData = useRecipeData('/profile/saved', session.token);
+  const owned = (data || []).filter((recipe) => Number(recipe.user_id) === Number(session.user.id));
   return <>
     <section className="panel profile">
       <div className="avatar" aria-hidden="true">{session.user.username.slice(0, 1).toUpperCase()}</div>
@@ -306,8 +336,8 @@ function Profile({ session }) {
       <button aria-pressed={saved} className={saved ? '' : 'secondary'} onClick={() => setSaved(true)}>Saved recipes</button>
       <a href="#/new-recipe">Create a recipe</a>
     </div>
-    {saved ? <p>Saved recipes will appear here when bookmarking is available.</p>
-      : owned ? <RecipeGrid recipes={owned} empty="You have not shared any recipes yet." />
+    {saved ? (savedData.data ? <RecipeGrid recipes={savedData.data} empty="You have not saved any recipes yet." /> : <Feedback error={savedData.error}>Loading saved recipes…</Feedback>)
+      : data ? <RecipeGrid recipes={owned} empty="You have not shared any recipes yet." />
       : <Feedback error={error}>Loading your recipes…</Feedback>}
   </>;
 }
