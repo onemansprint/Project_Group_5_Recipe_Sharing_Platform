@@ -6,9 +6,9 @@ const apiBase = (import.meta.env.VITE_API_BASE_URL || 'https://nau-web-ii-produc
 const sessionKey = 'nau-recipe-session';
 const dietaryOptions = ['Vegetarian', 'Vegan', 'Gluten Free', 'High Protein', 'Dairy Free'];
 
-async function api(path, { body, token, signal } = {}) {
+async function api(path, { body, token, signal, method } = {}) {
   const response = await fetch(apiBase + '/api' + path, {
-    method: body ? 'POST' : 'GET',
+    method: method || (body ? 'POST' : 'GET'),
     headers: {
       ...(body && { 'Content-Type': 'application/json' }),
       ...(token && { Authorization: 'Bearer ' + token }),
@@ -71,6 +71,7 @@ function RecipeGrid({ recipes, empty }) {
         <RecipePhoto recipe={recipe} />
         <div className="card-copy">
           <h2>{recipe.title}</h2>
+          {recipe.average_rating != null && <p className="rating-summary">★ {Number(recipe.average_rating).toFixed(1)} ({recipe.rating_count || 0})</p>}
           <RecipeMeta recipe={recipe} />
         </div>
       </a>
@@ -80,31 +81,118 @@ function RecipeGrid({ recipes, empty }) {
 
 function Feed({ browse }) {
   const { data, error } = useRecipeData('/recipes');
+  const [search, setSearch] = useState('');
+  const [diet, setDiet] = useState('');
+  const [difficulty, setDifficulty] = useState('');
+  const [minRating, setMinRating] = useState('');
+  const recipes = data || [];
+  const suggestions = [...new Set(recipes.map(r => r.title).filter(Boolean))];
+  const filtered = recipes.filter(recipe => {
+    const term = search.toLowerCase();
+    const matchesSearch = !term || [recipe.title, recipe.description, recipe.cuisine, ...(recipe.ingredients || [])].some(v => String(v || '').toLowerCase().includes(term));
+    return matchesSearch && (!diet || (recipe.dietary_tags || []).some(tag => tag.toLowerCase() === diet.toLowerCase()))
+      && (!difficulty || recipe.difficulty === difficulty)
+      && (!minRating || Number(recipe.average_rating || 0) >= Number(minRating));
+  });
   return <>
     <div className="page-heading">
       <h1>{browse ? 'Recipes' : 'Recipe feed'}</h1>
       <a className="button" href="#/new-recipe">Create a recipe</a>
     </div>
-    {data ? <RecipeGrid recipes={data} empty="No recipes have been shared yet." />
+    <section className="panel search-panel" aria-label="Search and filter recipes">
+      <label>Search recipes<input value={search} onChange={e => setSearch(e.target.value)} list="recipe-suggestions" placeholder="Search by name, ingredient, or cuisine…" /></label>
+      <datalist id="recipe-suggestions">{suggestions.map(title => <option key={title} value={title} />)}</datalist>
+      <div className="filter-row">
+        <label>Dietary preference<select value={diet} onChange={e => setDiet(e.target.value)}><option value="">All diets</option>{dietaryOptions.map(v => <option key={v}>{v}</option>)}</select></label>
+        <label>Difficulty<select value={difficulty} onChange={e => setDifficulty(e.target.value)}><option value="">Any difficulty</option>{['Easy','Medium','Hard'].map(v => <option key={v}>{v}</option>)}</select></label>
+        <label>Minimum rating<select value={minRating} onChange={e => setMinRating(e.target.value)}><option value="">Any rating</option>{[5,4,3,2,1].map(v => <option key={v} value={v}>{v}+ stars</option>)}</select></label>
+        <button type="button" className="secondary" onClick={() => {setSearch('');setDiet('');setDifficulty('');setMinRating('');}}>Clear filters</button>
+      </div>
+      <p className="muted">Showing {filtered.length} of {recipes.length} recipes</p>
+    </section>
+    {data ? <RecipeGrid recipes={filtered} empty="No recipes match your search. Try changing your filters." />
       : <Feedback error={error}>Loading recipes…</Feedback>}
   </>;
 }
 
-function Interactions() {
+function Interactions({ id, session }) {
+  const [ratingInfo, setRatingInfo] = useState(null);
+  const [comments, setComments] = useState([]);
+  const [rating, setRating] = useState('');
+  const [comment, setComment] = useState('');
+  const [replyText, setReplyText] = useState({});
+  const [replyingTo, setReplyingTo] = useState(null);
+  const [saved, setSaved] = useState(false);
+  const [collections, setCollections] = useState([]);
+  const [collectionName, setCollectionName] = useState('');
+  const [selectedCollection, setSelectedCollection] = useState('');
+  const [message, setMessage] = useState('');
+  const [error, setError] = useState('');
+  const token = session?.token;
+  async function refresh() {
+    try {
+      const [r, c] = await Promise.all([api(`/recipes/${id}/ratings`), api(`/recipes/${id}/comments`)]);
+      setRatingInfo(r); setComments(c);
+    } catch (e) { setError(e.message); }
+  }
+  useEffect(() => { refresh(); if (token) { api('/collections', { token }).then(setCollections).catch(() => {}); api('/profile/saved', { token }).then(list => setSaved(list.some(item => String(item.id) === String(id)))).catch(() => {}); } else { setSaved(false); setCollections([]); } }, [id, token]);
+  async function submitRating(e) {
+    e.preventDefault(); setError(''); setMessage('');
+    try { await api(`/recipes/${id}/ratings`, { body: { rating: Number(rating) }, token }); setMessage('Your rating was saved.'); await refresh(); }
+    catch (e) { setError(e.message); }
+  }
+  async function submitComment(e, parentId = null) {
+    e.preventDefault(); setError(''); setMessage('');
+    const content = parentId ? replyText[parentId] : comment;
+    try {
+      await api(`/recipes/${id}/comments`, { body: { content, parent_comment_id: parentId }, token });
+      if (parentId) { setReplyText(v => ({...v, [parentId]: ''})); setReplyingTo(null); } else setComment('');
+      setMessage(parentId ? 'Reply posted.' : 'Comment posted.'); await refresh();
+    } catch (e) { setError(e.message); }
+  }
+  async function toggleSave() {
+    setError('');
+    try { await api(`/recipes/${id}/save`, { token, method: saved ? 'DELETE' : 'POST' }); setSaved(!saved); setMessage(saved ? 'Removed from saved recipes.' : 'Recipe bookmarked.'); }
+    catch (e) { setError(e.message); }
+  }
+  async function createCollection(e) {
+    e.preventDefault(); setError('');
+    try { const result = await api('/collections', { token, body: { name: collectionName } }); setCollections(list => [...list.filter(c => c.id !== result.collection.id), result.collection]); setSelectedCollection(String(result.collection.id)); setCollectionName(''); setMessage('Collection created.'); }
+    catch (e) { setError(e.message); }
+  }
+  async function addToCollection() {
+    if (!selectedCollection) return;
+    try { await api(`/collections/${selectedCollection}/recipes/${id}`, { token }); setMessage('Recipe added to your collection.'); }
+    catch (e) { setError(e.message); }
+  }
+  const roots = comments.filter(c => !c.parent_comment_id);
+  const replies = comments.filter(c => c.parent_comment_id);
   return <section className="panel interactions">
-    <h2>Ratings and comments</h2>
-    <p>Ratings, comments, and saved recipes will be available when the service supports them.</p>
-    <fieldset disabled>
-      <legend>Rate this recipe</legend>
-      <div className="choices">{[1, 2, 3, 4, 5].map(value => (
-        <label key={value}><input type="radio" name="rating" value={value} /> {value} ★</label>
-      ))}</div>
-      <label>Comment<textarea rows="3" /></label>
-      <div className="actions">
-        <button type="button">Post comment</button>
-        <button type="button" className="secondary">Save recipe</button>
-      </div>
-    </fieldset>
+    <h2>Ratings, comments and bookmarks</h2>
+    <p className="rating-summary">★ {ratingInfo?.average_rating ? Number(ratingInfo.average_rating).toFixed(1) : 'No ratings yet'} · {ratingInfo?.rating_count || 0} ratings</p>
+    <form onSubmit={submitRating} className="inline-form">
+      <label>Your rating<select required value={rating} onChange={e => setRating(e.target.value)}><option value="">Choose 1–5 stars</option>{[5,4,3,2,1].map(v => <option key={v} value={v}>{'★'.repeat(v)} ({v})</option>)}</select></label>
+      <button disabled={!token}>Submit rating</button>
+    </form>
+    <div className="actions bookmark-actions">
+      <button type="button" className="secondary" onClick={toggleSave} disabled={!token}>{saved ? 'Remove bookmark' : 'Bookmark recipe'}</button>
+      <label className="collection-picker">Add to collection<select value={selectedCollection} onChange={e => setSelectedCollection(e.target.value)} disabled={!token}><option value="">Choose collection</option>{collections.map(c => <option key={c.id} value={c.id}>{c.name}</option>)}</select></label>
+      <button type="button" className="secondary" onClick={addToCollection} disabled={!token || !selectedCollection}>Add</button>
+    </div>
+    {token && <form className="inline-form collection-create" onSubmit={createCollection}><label>New collection<input value={collectionName} onChange={e => setCollectionName(e.target.value)} maxLength="80" placeholder="e.g. Weeknight dinners" required /></label><button>Create collection</button></form>}
+    {!token && <p className="muted">Sign in to rate, comment, reply, bookmark, or organize recipes into collections.</p>}
+    <h3>Comments</h3>
+    <form onSubmit={e => submitComment(e)}>
+      <label htmlFor="recipe-comment">Add a comment</label><textarea id="recipe-comment" rows="3" maxLength="2000" value={comment} onChange={e => setComment(e.target.value)} required />
+      <button disabled={!token || !comment.trim()}>Post comment</button>
+    </form>
+    {message && <p role="status">{message}</p>}{error && <Feedback error={error} />}
+    <div className="comment-list">{roots.map(item => <article className="comment" key={item.id}>
+      <strong>{item.author}</strong><p>{item.content}</p>
+      {replies.filter(reply => String(reply.parent_comment_id) === String(item.id)).map(reply => <div className="reply" key={reply.id}><strong>{reply.author}</strong><p>{reply.content}</p></div>)}
+      {token && <button type="button" className="secondary small-button" onClick={() => setReplyingTo(replyingTo === item.id ? null : item.id)}>Reply</button>}
+      {replyingTo === item.id && <form onSubmit={e => submitComment(e, item.id)}><label>Reply<textarea rows="2" value={replyText[item.id] || ''} onChange={e => setReplyText(v => ({...v,[item.id]:e.target.value}))} required /></label><button disabled={!(replyText[item.id] || '').trim()}>Post reply</button></form>}
+    </article>)}{!comments.length && <p>No comments yet. Start the conversation!</p>}</div>
   </section>;
 }
 
@@ -132,7 +220,7 @@ function RecipeDetail({ id, session, editing }) {
         {owner && <a className="button secondary" href={'#/recipes/' + id + '/edit'}>Edit recipe</a>}
       </div>
     </article>
-    <Interactions />
+    <Interactions id={id} session={session} />
   </>;
 }
 
@@ -290,7 +378,11 @@ function AccountForm({ register, next, onLogin }) {
 
 function Profile({ session }) {
   const [saved, setSaved] = useState(false);
+  const [savedRecipes, setSavedRecipes] = useState(null);
+  const [collections, setCollections] = useState([]);
+  useEffect(() => { api('/collections', { token: session.token }).then(setCollections).catch(() => setCollections([])); }, [session.token]);
   const { data, error } = useRecipeData('/recipes');
+  useEffect(() => { if (saved) api('/profile/saved', { token: session.token }).then(setSavedRecipes).catch(() => setSavedRecipes([])); }, [saved, session.token]);
   const owned = data?.filter(recipe => String(recipe.user_id) === String(session.user.id));
   return <>
     <section className="panel profile">
@@ -306,7 +398,8 @@ function Profile({ session }) {
       <button aria-pressed={saved} className={saved ? '' : 'secondary'} onClick={() => setSaved(true)}>Saved recipes</button>
       <a href="#/new-recipe">Create a recipe</a>
     </div>
-    {saved ? <p>Saved recipes will appear here when bookmarking is available.</p>
+    {collections.length > 0 && <section className="panel collection-list"><h2>Your collections</h2>{collections.map(collection => <div className="collection-row" key={collection.id}><strong>{collection.name}</strong><span>{collection.recipe_count} saved {collection.recipe_count === 1 ? 'recipe' : 'recipes'}</span></div>)}</section>}
+    {saved ? (savedRecipes ? <RecipeGrid recipes={savedRecipes} empty="You have not bookmarked any recipes yet." /> : <p>Loading saved recipes…</p>)
       : owned ? <RecipeGrid recipes={owned} empty="You have not shared any recipes yet." />
       : <Feedback error={error}>Loading your recipes…</Feedback>}
   </>;
