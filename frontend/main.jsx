@@ -125,7 +125,7 @@ function Interactions({ id, session, recipe }) {
       ))}</div>
       <label>Comment<textarea rows="3" value={comment} onChange={e => setComment(e.target.value)} /></label>
       <div className="actions">
-        <button type="button" onClick={() => requireSession(async () => { if (!comment.trim()) throw new Error('Write a comment before posting.'); const created = await api('/recipes/' + id + '/comments', { token: session.token, body: { body: comment.trim() } }); setComments([...comments, created.comment]); setComment(''); setMessage('Comment posted.'); })}>Post comment</button>
+        <button type="button" onClick={() => requireSession(async () => { if (!comment.trim()) throw new Error('Write a comment before posting.'); const created = await api('/recipes/' + id + '/comments', { token: session.token, body: { content: comment.trim() } }); setComments([...comments, created.comment]); setComment(''); setMessage('Comment posted.'); })}>Post comment</button>
         <button type="button" className="secondary" onClick={() => requireSession(async () => { const result = await api('/recipes/' + id + '/save', { token: session.token, method: saved ? 'DELETE' : 'POST' }); setSaved(result.saved); setMessage(result.saved ? 'Recipe saved.' : 'Recipe removed from saved recipes.'); })}>{saved ? 'Remove saved recipe' : 'Save recipe'}</button>
       </div>
     </fieldset>
