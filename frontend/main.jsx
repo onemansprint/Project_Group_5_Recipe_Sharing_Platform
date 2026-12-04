@@ -118,11 +118,7 @@ function Interactions({ id, session, recipe }) {
     try { await action(); } catch (failure) { setMessage(failure.message); }
   }
   return <section className="panel interactions">
-    <h2>Reviews</h2>
-    {commentsError && <Feedback error={commentsError} />}
-    {!comments && !commentsError && <Feedback>Loading reviews…</Feedback>}
-    {comments && !reviews.length && <p>No reviews yet.</p>}
-    <div className="comment-list">{reviews.map(item => <article className="comment" key={item.id}><strong>{item.author}</strong><p>{item.content}</p></article>)}</div>
+    <h2>Rate and review this recipe</h2>
     <fieldset>
       <legend>Rate this recipe</legend>
       <div className="choices">{[1, 2, 3, 4, 5].map(value => (
@@ -135,6 +131,11 @@ function Interactions({ id, session, recipe }) {
       </div>
     </fieldset>
     {message && <Feedback>{message}</Feedback>}
+    <h2>Reviews</h2>
+    {commentsError && <Feedback error={commentsError} />}
+    {!comments && !commentsError && <Feedback>Loading reviews…</Feedback>}
+    {comments && !reviews.length && <p>No reviews yet.</p>}
+    <div className="comment-list">{reviews.map(item => <article className="comment" key={item.id}><strong>{item.author}</strong><p>{item.content}</p></article>)}</div>
   </section>;
 }
 
