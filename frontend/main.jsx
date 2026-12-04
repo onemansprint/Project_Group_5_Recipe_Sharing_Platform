@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { createRoot } from 'react-dom/client';
+import 'bootstrap/dist/css/bootstrap-grid.min.css';
 import './styles.css';
 
 const apiBase = (import.meta.env.VITE_API_BASE_URL || 'https://nau-web-ii-production.up.railway.app').replace(/\/$/, '');
@@ -65,8 +66,8 @@ function RecipeMeta({ recipe }) {
 
 function RecipeGrid({ recipes, empty }) {
   if (!recipes.length) return <p>{empty}</p>;
-  return <div className="recipe-grid">{recipes.map(recipe => (
-    <article className="recipe-card" key={recipe.id}>
+  return <div className="row row-cols-1 row-cols-sm-2 row-cols-lg-3 g-3">{recipes.map(recipe => (
+    <div className="col" key={recipe.id}><article className="recipe-card h-100">
       <a href={'#/recipes/' + recipe.id}>
         <RecipePhoto recipe={recipe} />
         <div className="card-copy">
@@ -75,7 +76,7 @@ function RecipeGrid({ recipes, empty }) {
           <RecipeMeta recipe={recipe} />
         </div>
       </a>
-    </article>
+    </article></div>
   ))}</div>;
 }
 
@@ -90,7 +91,7 @@ function Feed({ browse }) {
       <a className="button" href="#/new-recipe">Create a recipe</a>
     </div>
     {browse && <form className="panel filters" onSubmit={event => { event.preventDefault(); setApplied(filters); }}>
-      <div className="filter-grid">
+      <div className="filter-grid row row-cols-1 row-cols-sm-2 row-cols-lg-3 gx-3">
         <label>Search recipes <input value={filters.search} onChange={e => setFilters({ ...filters, search: e.target.value })} placeholder="Title, description, or instructions" /></label>
         <label>Ingredient <input value={filters.ingredient} onChange={e => setFilters({ ...filters, ingredient: e.target.value })} placeholder="e.g. tomato" /></label>
         <label>Cuisine <input value={filters.cuisine} onChange={e => setFilters({ ...filters, cuisine: e.target.value })} /></label>
@@ -154,15 +155,17 @@ function RecipeDetail({ id, session, editing }) {
         <RecipeMeta recipe={recipe} />
         {recipe.description && <p>{recipe.description}</p>}
       </div>
-      <div>
+      <div className="row gx-4">
+      <div className="col-12 col-md-5">
         <RecipePhoto recipe={recipe} />
         <h2>Ingredients</h2>
         <ul>{recipe.ingredients.map((item, index) => <li key={index}>{item}</li>)}</ul>
       </div>
-      <div>
+      <div className="col-12 col-md-7">
         <h2>Instructions</h2>
         <ol>{lines(recipe.instructions).map((step, index) => <li key={index}>{step.replace(/^\d+[.)]\s+/, '')}</li>)}</ol>
         {owner && <div className="actions"><a className="button secondary" href={'#/recipes/' + id + '/edit'}>Edit recipe</a><button className="danger" onClick={async () => { if (!confirm('Delete this recipe? This cannot be undone.')) return; try { await api('/recipes/' + id, { token: session.token, method: 'DELETE' }); location.hash = '/profile'; } catch (failure) { alert(failure.message); } }}>Delete recipe</button></div>}
+      </div>
       </div>
     </article>
     <Interactions id={id} session={session} recipe={recipe} />
@@ -235,7 +238,7 @@ function RecipeForm({ recipe, session }) {
     <form onSubmit={submit}>
       <fieldset disabled={busy}>
         <label>Recipe title <input name="title" required maxLength="200" defaultValue={recipe?.title} /></label>
-        <div className="form-columns">
+        <div className="row row-cols-1 row-cols-md-2 gx-4">
           <div>
             <fieldset>
               <legend>Dietary tags</legend>
@@ -402,7 +405,7 @@ function App() {
           : <a href="#/login" aria-current={path === '/login' ? 'page' : undefined}>Sign in</a>}
       </nav>
     </header>
-    <main key={route}>{page}</main>
+    <main className="container" key={route}>{page}</main>
   </>;
 }
 

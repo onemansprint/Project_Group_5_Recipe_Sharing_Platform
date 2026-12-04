@@ -40,7 +40,6 @@ nav a { text-decoration: none; }
 nav a[aria-current] { text-decoration: underline; text-underline-offset: .45em; }
 
 main {
-  width: min(90%, 68rem);
   margin: 3rem auto;
 }
 
@@ -49,7 +48,6 @@ h1 { margin: 0 0 1.25rem; font: bold clamp(1.75rem, 4vw, 3rem)/1.12 Georgia, ser
 h2 { font-size: 1.25rem; }
 .page-heading { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 1rem; margin-bottom: 1.5rem; }
 .page-heading h1 { margin: 0; }
-.filter-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 0 1rem; }
 .filters .actions { margin-top: .5rem; }
 
 .panel, .recipe-card {
@@ -62,8 +60,7 @@ h2 { font-size: 1.25rem; }
 .narrow { max-width: 28rem; margin-inline: auto; }
 .narrow h1 { font-size: 2rem; }
 
-.recipe-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 1rem; }
-.recipe-card { overflow: hidden; }
+.recipe-card { overflow: hidden; height: 100%; }
 .recipe-card a { display: block; height: 100%; text-decoration: none; }
 .recipe-card a:focus-visible { outline-offset: -4px; }
 .recipe-card a:hover h2 { text-decoration: underline; }
@@ -73,12 +70,11 @@ h2 { font-size: 1.25rem; }
 .card-copy h2 { margin: 0 0 .6rem; overflow-wrap: anywhere; }
 .rating-summary { margin: 0 0 .6rem; color: #544100; font-size: .9rem; }
 .recipe-photo { display: block; width: 100%; aspect-ratio: 4 / 3; object-fit: cover; }
-.detail-heading { grid-column: 1 / -1; border-bottom: 1px solid var(--line); padding-bottom: 1.25rem; }
+.detail-heading { border-bottom: 1px solid var(--line); padding-bottom: 1.25rem; }
 .detail .recipe-photo { border-radius: .6rem; }
 
 .tags { gap: .35rem; }
 .tags span { padding: .2rem .6rem; border-radius: .6rem; background: #edf1e7; font-size: .82rem; }
-.detail, .form-columns { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.3fr); gap: 1.75rem; }
 .detail li + li { margin-top: .6rem; }
 .detail li::marker { color: var(--green); font-weight: bold; }
 .detail { overflow-wrap: anywhere; }
@@ -87,7 +83,7 @@ h2 { font-size: 1.25rem; }
 .avatar { display: grid; flex: none; place-items: center; width: 4.5rem; height: 4.5rem; border-radius: 50%; background: #edf1e7; font-size: 2rem; }
 .profile-actions { margin-bottom: 1rem; }
 .comment-list { display: grid; gap: .75rem; margin-top: 1.25rem; }
-.comment { border-top: 1px solid var(--line); padding-top: .75rem; }
+.comment { overflow-wrap: anywhere; border-top: 1px solid var(--line); padding-top: .75rem; }
 .comment p { margin: .25rem 0 0; white-space: pre-wrap; }
 .danger { background: #9b1c1c; border-color: #9b1c1c; }
 .danger:hover { background: #751515; }
@@ -128,14 +124,7 @@ button:hover, .button:hover { background: #193f2d; color: white; }
 button:disabled { background: #eee; border-color: #ccc; color: #555; cursor: default; }
 .error { border-left: 3px solid #444; padding-left: .75rem; }
 
-@media (max-width: 760px) {
+@media (max-width: 767.98px) {
   header { align-items: flex-start; flex-direction: column; }
   main { margin-block: 1.75rem; }
-  .recipe-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  .filter-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  .detail, .form-columns { grid-template-columns: 1fr; gap: .75rem; }
-}
-
-@media (max-width: 480px) {
-  .recipe-grid, .filter-grid { grid-template-columns: 1fr; }
 }
