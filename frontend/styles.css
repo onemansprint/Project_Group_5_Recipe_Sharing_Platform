@@ -1,10 +1,10 @@
 :root {
   color: #222;
-  background: #fff;
+  background: #faf7ef;
   font: 16px/1.5 system-ui, sans-serif;
-  --green: #202020;
-  --line: #ddd;
-  --paper: #fff;
+  --green: #28533d;
+  --line: #dcd8cc;
+  --paper: #fffefa;
 }
 
 * { box-sizing: border-box; }
@@ -25,7 +25,7 @@ header {
 }
 
 .brand {
-  font: 700 1.1rem system-ui, sans-serif;
+  font: bold 1.35rem Georgia, serif;
   text-decoration: none;
 }
 
@@ -44,8 +44,8 @@ main {
   margin: 3rem auto;
 }
 
-h1, h2 { line-height: 1.15; color: #151515; }
-h1 { margin: 0 0 1.25rem; font: bold clamp(1.75rem, 4vw, 2.5rem)/1.2 system-ui, sans-serif; }
+h1, h2 { line-height: 1.15; color: #253e30; }
+h1 { margin: 0 0 1.25rem; font: bold clamp(1.75rem, 4vw, 3rem)/1.12 Georgia, serif; }
 h2 { font-size: 1.25rem; }
 .page-heading { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 1rem; margin-bottom: 1.5rem; }
 .page-heading h1 { margin: 0; }
@@ -54,7 +54,7 @@ h2 { font-size: 1.25rem; }
 
 .panel, .recipe-card {
   border: 1px solid var(--line);
-  border-radius: 4px;
+  border-radius: .6rem;
   background: var(--paper);
 }
 
@@ -67,21 +67,24 @@ h2 { font-size: 1.25rem; }
 .recipe-card a { display: block; height: 100%; text-decoration: none; }
 .recipe-card a:focus-visible { outline-offset: -4px; }
 .recipe-card a:hover h2 { text-decoration: underline; }
-.card-copy { padding: 1rem; }
+.card-copy { padding: 1.25rem; }
+.recipe-card { border-top: 3px solid #71845f; }
+.recipe-card h2, .detail h2 { font-family: Georgia, serif; }
 .card-copy h2 { margin: 0 0 .6rem; overflow-wrap: anywhere; }
 .rating-summary { margin: 0 0 .6rem; color: #544100; font-size: .9rem; }
 .recipe-photo { display: block; width: 100%; aspect-ratio: 4 / 3; object-fit: cover; }
-.photo-placeholder { display: grid; place-items: center; background: #f3f3f3; color: #555; }
-.detail .recipe-photo { border-radius: 4px; }
+.detail-heading { grid-column: 1 / -1; border-bottom: 1px solid var(--line); padding-bottom: 1.25rem; }
+.detail .recipe-photo { border-radius: .6rem; }
 
 .tags { gap: .35rem; }
-.tags span { padding: .2rem .6rem; border-radius: 4px; background: #f3f3f3; font-size: .82rem; }
+.tags span { padding: .2rem .6rem; border-radius: .6rem; background: #edf1e7; font-size: .82rem; }
 .detail, .form-columns { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.3fr); gap: 1.75rem; }
-.detail li + li { margin-top: .35rem; }
+.detail li + li { margin-top: .6rem; }
+.detail li::marker { color: var(--green); font-weight: bold; }
 .detail { overflow-wrap: anywhere; }
 .profile { display: flex; align-items: center; gap: 1.25rem; }
 .profile h1, .profile p { margin: 0; overflow-wrap: anywhere; }
-.avatar { display: grid; flex: none; place-items: center; width: 4.5rem; height: 4.5rem; border-radius: 50%; background: #f3f3f3; font-size: 2rem; }
+.avatar { display: grid; flex: none; place-items: center; width: 4.5rem; height: 4.5rem; border-radius: 50%; background: #edf1e7; font-size: 2rem; }
 .profile-actions { margin-bottom: 1rem; }
 .comment-list { display: grid; gap: .75rem; margin-top: 1.25rem; }
 .comment { border-top: 1px solid var(--line); padding-top: .75rem; }
@@ -92,6 +95,7 @@ h2 { font-size: 1.25rem; }
 fieldset { border: 0; padding: 0; margin: 0; min-width: 0; }
 fieldset fieldset { margin: 1rem 0; }
 label { display: block; font-weight: 600; }
+.filter-grid > label { margin: 0; }
 label + label { margin-top: .9rem; }
 .choices label { margin: .35rem 0; font-weight: 400; }
 legend { padding: 0; font-weight: 600; }
@@ -100,7 +104,7 @@ input:not([type="radio"], [type="checkbox"]), textarea, select {
   width: 100%;
   margin: .3rem 0 1rem;
   border: 1px solid #888;
-  border-radius: 4px;
+  border-radius: .6rem;
   background: white;
   color: inherit;
   padding: .55rem .7rem;
@@ -111,7 +115,7 @@ button, .button {
   display: inline-block;
   padding: .55rem .95rem;
   border: 1px solid var(--green);
-  border-radius: 4px;
+  border-radius: .6rem;
   color: white;
   background: var(--green);
   font: inherit;
@@ -119,7 +123,7 @@ button, .button {
   text-decoration: none;
   cursor: pointer;
 }
-button:hover, .button:hover { background: #151515; color: white; }
+button:hover, .button:hover { background: #193f2d; color: white; }
 .secondary { background: transparent; color: var(--green); }
 button:disabled { background: #eee; border-color: #ccc; color: #555; cursor: default; }
 .error { border-left: 3px solid #444; padding-left: .75rem; }

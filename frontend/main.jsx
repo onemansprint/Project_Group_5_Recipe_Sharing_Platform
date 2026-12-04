@@ -51,7 +51,7 @@ function RecipePhoto({ recipe }) {
   if (url && /^(https?:\/\/|data:image\/jpeg;base64,)/i.test(url) && !failed) {
     return <img className="recipe-photo" src={url} alt={recipe.title} onError={() => setFailed(true)} />;
   }
-  return <div className="recipe-photo photo-placeholder">No photo</div>;
+  return null;
 }
 
 function RecipeMeta({ recipe }) {
@@ -100,7 +100,7 @@ function Feed({ browse }) {
       </div>
       <div className="actions"><button>Apply filters</button><button type="button" className="secondary" onClick={() => { const reset = { search: '', ingredient: '', cuisine: '', diet: '', maxTime: '', difficulty: '' }; setFilters(reset); setApplied(reset); }}>Clear</button></div>
     </form>}
-    {data ? <RecipeGrid recipes={data} empty="No recipes have been shared yet." />
+    {data ? <RecipeGrid recipes={data} empty={query ? "No recipes match these filters. Try clearing a filter." : "No recipes have been shared yet."} />
       : <Feedback error={error}>Loading recipes…</Feedback>}
   </>;
 }
@@ -108,29 +108,33 @@ function Feed({ browse }) {
 function Interactions({ id, session, recipe }) {
   const [rating, setRating] = useState(recipe.viewer_rating || 0);
   const [comment, setComment] = useState('');
-  const [comments, setComments] = useState([]);
+  const { data: comments, error: commentsError } = useRecipeData('/recipes/' + id + '/comments');
+  const [posted, setPosted] = useState([]);
+  const reviews = [...posted, ...(comments || []).filter(item => !posted.some(review => review.id === item.id))];
   const [saved, setSaved] = useState(Boolean(recipe.saved));
   const [message, setMessage] = useState('');
-  useEffect(() => { api('/recipes/' + id + '/comments').then(setComments).catch(() => setComments([])); }, [id]);
   async function requireSession(action) {
     if (!session) { location.hash = '/login?next=/recipes/' + id; return; }
     try { await action(); } catch (failure) { setMessage(failure.message); }
   }
   return <section className="panel interactions">
-    <h2>Ratings and comments</h2>
+    <h2>Reviews</h2>
+    {commentsError && <Feedback error={commentsError} />}
+    {!comments && !commentsError && <Feedback>Loading reviews…</Feedback>}
+    {comments && !reviews.length && <p>No reviews yet.</p>}
+    <div className="comment-list">{reviews.map(item => <article className="comment" key={item.id}><strong>{item.author}</strong><p>{item.content}</p></article>)}</div>
     <fieldset>
       <legend>Rate this recipe</legend>
       <div className="choices">{[1, 2, 3, 4, 5].map(value => (
         <label key={value}><input type="radio" name="rating" value={value} checked={rating === value} onChange={() => requireSession(async () => { await api('/recipes/' + id + '/ratings', { token: session.token, body: { rating: value } }); setRating(value); setMessage('Rating saved.'); })} /> {value} ★</label>
       ))}</div>
-      <label>Comment<textarea rows="3" value={comment} onChange={e => setComment(e.target.value)} /></label>
+      <label>Write a review<textarea maxLength={2000} rows="3" value={comment} onChange={e => setComment(e.target.value)} /></label>
       <div className="actions">
-        <button type="button" onClick={() => requireSession(async () => { if (!comment.trim()) throw new Error('Write a comment before posting.'); const created = await api('/recipes/' + id + '/comments', { token: session.token, body: { content: comment.trim() } }); setComments([...comments, created.comment]); setComment(''); setMessage('Comment posted.'); })}>Post comment</button>
+        <button type="button" onClick={() => requireSession(async () => { if (!comment.trim()) throw new Error('Write a comment before posting.'); const created = await api('/recipes/' + id + '/comments', { token: session.token, body: { content: comment.trim() } }); setPosted(previous => [{ ...created.comment, author: session.user.username }, ...previous]); setComment(''); setMessage('Review posted.'); })}>Post review</button>
         <button type="button" className="secondary" onClick={() => requireSession(async () => { const result = await api('/recipes/' + id + '/save', { token: session.token, method: saved ? 'DELETE' : 'POST' }); setSaved(result.saved); setMessage(result.saved ? 'Recipe saved.' : 'Recipe removed from saved recipes.'); })}>{saved ? 'Remove saved recipe' : 'Save recipe'}</button>
       </div>
     </fieldset>
     {message && <Feedback>{message}</Feedback>}
-    <div className="comment-list">{comments.map(item => <article className="comment" key={item.id}><strong>{item.username}</strong><p>{item.body}</p></article>)}</div>
   </section>;
 }
 
@@ -143,16 +147,18 @@ function RecipeDetail({ id, session, editing }) {
     : <p role="alert">Sign in as the recipe author to open the edit form.</p>;
   return <>
     <article className="panel detail">
+      <div className="detail-heading">
+        <h1>{recipe.title}</h1>
+        {(recipe.username || recipe.author) && <p>By {recipe.username || recipe.author}</p>}
+        <RecipeMeta recipe={recipe} />
+        {recipe.description && <p>{recipe.description}</p>}
+      </div>
       <div>
         <RecipePhoto recipe={recipe} />
         <h2>Ingredients</h2>
         <ul>{recipe.ingredients.map((item, index) => <li key={index}>{item}</li>)}</ul>
       </div>
       <div>
-        <h1>{recipe.title}</h1>
-        {(recipe.username || recipe.author) && <p>By {recipe.username || recipe.author}</p>}
-        <RecipeMeta recipe={recipe} />
-        {recipe.description && <p>{recipe.description}</p>}
         <h2>Instructions</h2>
         <ol>{lines(recipe.instructions).map((step, index) => <li key={index}>{step.replace(/^\d+[.)]\s+/, '')}</li>)}</ol>
         {owner && <div className="actions"><a className="button secondary" href={'#/recipes/' + id + '/edit'}>Edit recipe</a><button className="danger" onClick={async () => { if (!confirm('Delete this recipe? This cannot be undone.')) return; try { await api('/recipes/' + id, { token: session.token, method: 'DELETE' }); location.hash = '/profile'; } catch (failure) { alert(failure.message); } }}>Delete recipe</button></div>}
