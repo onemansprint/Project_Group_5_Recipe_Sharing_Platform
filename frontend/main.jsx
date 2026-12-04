@@ -396,7 +396,7 @@ function App() {
 
   return <>
     <header>
-      <a className="brand" href="#/">Recipe Sharing Platform</a>
+      <a className="brand" href="#/">ThymeTogether</a>
       <nav aria-label="Main navigation">
         <a href="#/" aria-current={path === '/' ? 'page' : undefined}>Home</a>
         <a href="#/recipes" aria-current={path.startsWith('/recipes') ? 'page' : undefined}>Recipes</a>
