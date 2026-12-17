@@ -1,4 +1,26 @@
-Recipe Sharing Platform Backend API
+# Recipe Sharing Platform
+
+A recipe site where people can post, search, rate, comment on and save recipes. Built by a three-person team for CS 312 (Web Programming II) at Northern Arizona University.
+
+**Stack:** React, Node.js, Express, PostgreSQL, deployed on Railway
+
+## My part
+
+I designed the database and built most of the backend:
+
+- The database schema and the Express API
+- Registration and login, with bcrypt password hashing and JWT authentication
+- Recipe search and filtering in PostgreSQL
+- Ownership checks, so only a recipe's author can edit or delete it
+- Profiles, ratings, comments and saved recipes
+- Deployment, API documentation, and frontend fixes before release
+
+My teammates built most of the React frontend and added comment replies and recipe collections.
+
+---
+
+## Backend documentation
+
 Local Development Instructions and API Endpoints listed
 
 Base URL:
